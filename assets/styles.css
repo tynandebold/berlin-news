@@ -130,6 +130,10 @@ a {
   border-bottom: 1px solid var(--rule);
 }
 
+.card-head {
+  margin: 0 0 12px;
+}
+
 .card-kicker {
   font-family: "Space Mono", ui-monospace, monospace;
   text-transform: uppercase;
@@ -137,8 +141,20 @@ a {
   font-size: 12px;
   font-weight: 700;
   color: var(--accent, var(--ink));
-  display: inline-block;
-  margin-bottom: 12px;
+}
+
+.card-cat {
+  font-family: "Space Mono", ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.card-cat::before {
+  content: "\00b7";
+  margin: 0 8px;
 }
 
 .card-title {
@@ -235,6 +251,7 @@ a {
 .filter-chip {
   font-family: "Space Mono", ui-monospace, monospace;
   font-size: 11.5px;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: var(--ink-soft);

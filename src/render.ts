@@ -65,7 +65,7 @@ function renderCard(article: Article, now: number): string {
       : "";
 
   return `      <article class="card" data-category="${category}" style="--accent:${article.sourceColor}">
-        <span class="card-kicker">${escapeHtml(article.sourceName)}</span>
+        <p class="card-head"><span class="card-kicker">${escapeHtml(article.sourceName)}</span><span class="card-cat">${category}</span></p>
         <h2 class="card-title"><a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer">${title}</a></h2>
         ${summaryHtml}
         ${timeHtml}
