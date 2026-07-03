@@ -7,7 +7,7 @@ export const CATEGORIES = [
   "City",
   "Business",
   "Culture",
-  "Sport",
+  "Sports",
   "Crime",
   "Other",
 ] as const;
@@ -33,6 +33,6 @@ export const CATEGORY_GUIDE =
   "City = local Berlin life, transport, housing, infrastructure, environment, health, education. " +
   "Business = economy, companies, jobs, money. " +
   "Culture = arts, music, film, food, events, lifestyle. " +
-  "Sport = sports. " +
+  "Sports = sports. " +
   "Crime = crime, police, courts, accidents, fires. " +
   "Other = anything that fits none of the above.";

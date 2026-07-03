@@ -1,4 +1,5 @@
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { dedupe } from "./dedupe.js";
@@ -27,7 +28,10 @@ async function main(): Promise<void> {
   await translateArticles(articles);
 
   console.log("Rendering…");
-  const html = renderPage(articles, now);
+  const stylesCss = await readFile(STYLES_SRC, "utf8");
+  const styleVersion = createHash("sha256").update(stylesCss).digest("hex").slice(0, 8);
+
+  const html = renderPage(articles, now, styleVersion);
 
   await mkdir(DIST_DIR, { recursive: true });
   await writeFile(resolve(DIST_DIR, "index.html"), html, "utf8");

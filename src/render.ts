@@ -65,7 +65,7 @@ function renderCard(article: Article, now: number): string {
       : "";
 
   return `      <article class="card" data-category="${category}" style="--accent:${article.sourceColor}">
-        <p class="card-head"><span class="card-kicker">${escapeHtml(article.sourceName)}</span><span class="card-cat">${category}</span></p>
+        <div class="card-head"><span class="card-kicker">${escapeHtml(article.sourceName)}</span> • <span class="card-cat">${category}</span></div>
         <h2 class="card-title"><a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer">${title}</a></h2>
         ${summaryHtml}
         ${timeHtml}
@@ -162,11 +162,12 @@ const TIME_SCRIPT = `
     })();`;
 
 /** Build the full index.html document from the finished article list. */
-export function renderPage(articles: Article[], now: number): string {
+export function renderPage(articles: Article[], now: number, styleVersion = ""): string {
   const sorted = [...articles].sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
   const cards = sorted.map((a) => renderCard(a, now)).join("\n");
   const filterBar = renderFilterBar(sorted);
   const updated = formatTimestamp(now);
+  const styleHref = styleVersion ? `./styles.css?v=${styleVersion}` : "./styles.css";
 
   return `<!doctype html>
 <html lang="en">
@@ -179,7 +180,7 @@ export function renderPage(articles: Article[], now: number): string {
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="${styleHref}" />
 </head>
 <body>
   <header class="masthead">

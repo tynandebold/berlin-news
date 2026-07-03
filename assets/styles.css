@@ -131,6 +131,10 @@ a {
 }
 
 .card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
   margin: 0 0 12px;
 }
 
@@ -146,15 +150,14 @@ a {
 .card-cat {
   font-family: "Space Mono", ui-monospace, monospace;
   text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 12px;
-  font-weight: 400;
+  letter-spacing: 0.12em;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
   color: var(--ink-soft);
-}
-
-.card-cat::before {
-  content: "\00b7";
-  margin: 0 8px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  padding: 3px 9px;
 }
 
 .card-title {
