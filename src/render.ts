@@ -113,7 +113,7 @@ ${cards}
   </main>
 
   <footer class="site-footer">
-    <p>Headlines and summaries are aggregated from public RSS feeds and machine-translated with DeepL. Every story links to its original publisher. A non-commercial personal project.</p>
+    <p>Headlines and summaries are aggregated from public RSS feeds and machine-translated with Claude. Every story links to its original publisher. A non-commercial personal project.</p>
     <p class="footer-sources">Sources: ${SOURCES.map((s) => escapeHtml(s.name)).join(" &middot; ")}</p>
   </footer>
 </body>
