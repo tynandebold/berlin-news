@@ -1,3 +1,4 @@
+import { CATEGORIES } from "./categories.js";
 import { SOURCES } from "./sources.js";
 import type { Article } from "./types.js";
 
@@ -53,6 +54,7 @@ function renderCard(article: Article, now: number): string {
   const rawSummary = article.summaryEn ?? article.summary;
   const summary = rawSummary ? escapeHtml(rawSummary) : "";
   const deMark = article.summaryUntranslated ? '<span class="de-mark">DE</span>' : "";
+  const category = escapeHtml(article.category ?? "Other");
   const rel = relativeTime(article.publishedAt, now);
   const abs = article.publishedAt !== null ? formatTimestamp(article.publishedAt) : "";
 
@@ -62,7 +64,7 @@ function renderCard(article: Article, now: number): string {
       ? `<time class="card-time" datetime="${new Date(article.publishedAt).toISOString()}">${escapeHtml(abs)}${rel ? ` &middot; ${rel}` : ""}</time>`
       : "";
 
-  return `      <article class="card" style="--accent:${article.sourceColor}">
+  return `      <article class="card" data-category="${category}" style="--accent:${article.sourceColor}">
         <span class="card-kicker">${escapeHtml(article.sourceName)}</span>
         <h2 class="card-title"><a href="${escapeHtml(article.link)}" target="_blank" rel="noopener noreferrer">${title}</a></h2>
         ${summaryHtml}
@@ -81,10 +83,63 @@ function renderLegend(): string {
       </ul>`;
 }
 
+/** Sticky topic filter bar. Only rendered when at least two topics are present. */
+function renderFilterBar(articles: Article[]): string {
+  const counts = new Map<string, number>();
+
+  for (const article of articles) {
+    const c = article.category ?? "Other";
+
+    counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+
+  const present = CATEGORIES.filter((c) => (counts.get(c) ?? 0) > 0);
+
+  if (present.length < 2) {
+    return "";
+  }
+
+  const chips = [
+    `<button class="filter-chip is-active" data-filter="all" type="button" aria-pressed="true">All <span class="filter-count">${articles.length}</span></button>`,
+    ...present.map(
+      (c) =>
+        `<button class="filter-chip" data-filter="${c}" type="button" aria-pressed="false">${c} <span class="filter-count">${counts.get(c)}</span></button>`,
+    ),
+  ].join("\n      ");
+
+  return `  <nav class="filter-bar" aria-label="Filter stories by topic">
+    <div class="filter-inner">
+      ${chips}
+    </div>
+  </nav>`;
+}
+
+// Client-side filtering. Progressive enhancement: with no JS every card shows.
+const FILTER_SCRIPT = `
+    (function () {
+      var bar = document.querySelector('.filter-bar');
+      if (!bar) return;
+      var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+      bar.addEventListener('click', function (e) {
+        var btn = e.target.closest('.filter-chip');
+        if (!btn) return;
+        var filter = btn.getAttribute('data-filter');
+        bar.querySelectorAll('.filter-chip').forEach(function (b) {
+          var on = b === btn;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        cards.forEach(function (card) {
+          card.hidden = !(filter === 'all' || card.getAttribute('data-category') === filter);
+        });
+      });
+    })();`;
+
 /** Build the full index.html document from the finished article list. */
 export function renderPage(articles: Article[], now: number): string {
   const sorted = [...articles].sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
   const cards = sorted.map((a) => renderCard(a, now)).join("\n");
+  const filterBar = renderFilterBar(sorted);
   const updated = formatTimestamp(now);
 
   return `<!doctype html>
@@ -94,6 +149,7 @@ export function renderPage(articles: Article[], now: number): string {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Berlin, in English</title>
   <meta name="description" content="Berlin news from five German sources, translated into English." />
+  <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
@@ -108,6 +164,8 @@ export function renderPage(articles: Article[], now: number): string {
 ${renderLegend()}
   </header>
 
+${filterBar}
+
   <main class="feed">
 ${cards}
   </main>
@@ -116,6 +174,8 @@ ${cards}
     <p>Headlines and summaries are aggregated from public RSS feeds and machine-translated with Claude. Every story links to its original publisher. A non-commercial personal project.</p>
     <p class="footer-sources">Sources: ${SOURCES.map((s) => escapeHtml(s.name)).join(" &middot; ")}</p>
   </footer>
+  <script>${FILTER_SCRIPT}
+  </script>
 </body>
 </html>
 `;

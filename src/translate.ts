@@ -1,9 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
+import { CATEGORIES, CATEGORY_GUIDE, normalizeCategory } from "./categories.js";
 import type { Article, TranslationCache } from "./types.js";
 
 const CACHE_PATH = resolve(process.cwd(), "cache/translations.json");
+const CATEGORY_CACHE_PATH = resolve(process.cwd(), "cache/categories.json");
 const API_URL = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
 const MODEL = "claude-haiku-4-5-20251001";
@@ -23,11 +25,25 @@ const MAX_RETRIES = 1; // bounded; no retry storms
 const INPUT_RATE = 1.0;
 const OUTPUT_RATE = 5.0;
 
-type Kind = "headlines" | "summaries";
+const TITLE_SYSTEM =
+  `You are a professional German-to-English news translator for a Berlin news site. ` +
+  `For each German headline: (1) translate it into natural, idiomatic English the way an ` +
+  `English-language Berlin outlet would write it, preserving meaning, names, and places; and ` +
+  `(2) assign exactly one topic label from this fixed list: ${CATEGORIES.join(", ")}. ` +
+  `${CATEGORY_GUIDE} Return ONLY a JSON array of objects, one per input in the same order and ` +
+  `with the same length, each exactly {"en": "<English headline>", "category": "<one label from the list>"}. ` +
+  `No commentary.`;
 
-async function loadCache(): Promise<TranslationCache> {
+const SUMMARY_SYSTEM =
+  `You are a professional German-to-English news translator for a Berlin news site. ` +
+  `Translate each German article summary into natural, idiomatic English, the way an ` +
+  `English-language Berlin outlet would write it. Preserve meaning, names, and places. ` +
+  `Do not add notes, quotes, or commentary. Return ONLY a JSON array of strings: one ` +
+  `translation per input, in the same order, with the same length.`;
+
+async function loadJson(path: string): Promise<TranslationCache> {
   try {
-    const raw = await readFile(CACHE_PATH, "utf8");
+    const raw = await readFile(path, "utf8");
 
     return JSON.parse(raw) as TranslationCache;
   } catch {
@@ -35,9 +51,9 @@ async function loadCache(): Promise<TranslationCache> {
   }
 }
 
-async function saveCache(cache: TranslationCache): Promise<void> {
-  await mkdir(dirname(CACHE_PATH), { recursive: true });
-  await writeFile(CACHE_PATH, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
+async function saveJson(path: string, value: TranslationCache): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
 function sleep(ms: number): Promise<void> {
@@ -54,35 +70,12 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-/** Parse a model reply into exactly `expectedLen` strings, or null on any mismatch. */
-function safeParseStringArray(raw: string, expectedLen: number): string[] | null {
+function safeParse(raw: string): unknown {
   try {
-    const value = JSON.parse(raw);
-
-    if (!Array.isArray(value) || value.length !== expectedLen) {
-      return null;
-    }
-
-    if (!value.every((v) => typeof v === "string")) {
-      return null;
-    }
-
-    return value;
+    return JSON.parse(raw);
   } catch {
     return null;
   }
-}
-
-function systemPrompt(kind: Kind): string {
-  const noun = kind === "headlines" ? "headline" : "article summary";
-
-  return (
-    `You are a professional German-to-English news translator for a Berlin news site. ` +
-    `Translate each German ${noun} into natural, idiomatic English, the way an ` +
-    `English-language Berlin outlet would write it. Preserve meaning, names, and places. ` +
-    `Do not add notes, quotes, or commentary. Return ONLY a JSON array of strings: one ` +
-    `translation per input, in the same order, with the same length.`
-  );
 }
 
 function createClient(apiKey: string) {
@@ -95,15 +88,19 @@ function createClient(apiKey: string) {
   let inputTokens = 0;
   let outputTokens = 0;
 
-  /** Translate one batch. Returns null (never throws) so a failure just leaves that batch in German. */
-  async function translateBatch(texts: string[], kind: Kind): Promise<string[] | null> {
+  /**
+   * Low-level call. Prefills the assistant turn with "[" to force a bare JSON
+   * array (no prose, no code fences). Returns the reconstructed JSON text, or
+   * null on any failure — callers never throw, so a bad batch just stays German.
+   */
+  async function post(system: string, texts: string[]): Promise<string | null> {
     const body = JSON.stringify({
       model: MODEL,
       max_tokens: MAX_OUTPUT_TOKENS,
-      system: systemPrompt(kind),
+      system,
       messages: [
         { role: "user", content: JSON.stringify(texts) },
-        { role: "assistant", content: "[" }, // prefill forces a bare JSON array (no prose, no fences)
+        { role: "assistant", content: "[" },
       ],
     });
 
@@ -143,17 +140,7 @@ function createClient(apiKey: string) {
           return null;
         }
 
-        const raw = `[${data.content.map((b) => b.text ?? "").join("")}`;
-
-        const parsed = safeParseStringArray(raw, texts.length);
-
-        if (!parsed) {
-          console.warn("  Claude returned unexpected format — leaving this batch in German.");
-
-          return null;
-        }
-
-        return parsed;
+        return `[${data.content.map((b) => b.text ?? "").join("")}`;
       } catch (err) {
         if (attempt < MAX_RETRIES) {
           await sleep(1_000);
@@ -169,11 +156,67 @@ function createClient(apiKey: string) {
     return null;
   }
 
+  /** Translate + classify a batch of headlines. Null on any malformed response. */
+  async function translateTitles(
+    texts: string[],
+  ): Promise<{ en: string; category: string }[] | null> {
+    const raw = await post(TITLE_SYSTEM, texts);
+
+    if (raw === null) {
+      return null;
+    }
+
+    const parsed = safeParse(raw);
+
+    if (!Array.isArray(parsed) || parsed.length !== texts.length) {
+      console.warn("  Claude returned unexpected headline format — leaving this batch in German.");
+
+      return null;
+    }
+
+    const out: { en: string; category: string }[] = [];
+
+    for (const item of parsed) {
+      if (!item || typeof item.en !== "string" || typeof item.category !== "string") {
+        console.warn("  Claude returned unexpected headline item — leaving this batch in German.");
+
+        return null;
+      }
+
+      out.push({ en: item.en, category: normalizeCategory(item.category) });
+    }
+
+    return out;
+  }
+
+  /** Translate a batch of summaries. Null on any malformed response. */
+  async function translateSummaries(texts: string[]): Promise<string[] | null> {
+    const raw = await post(SUMMARY_SYSTEM, texts);
+
+    if (raw === null) {
+      return null;
+    }
+
+    const parsed = safeParse(raw);
+
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length !== texts.length ||
+      !parsed.every((v) => typeof v === "string")
+    ) {
+      console.warn("  Claude returned unexpected summary format — leaving this batch in German.");
+
+      return null;
+    }
+
+    return parsed as string[];
+  }
+
   function usage(): { inputTokens: number; outputTokens: number } {
     return { inputTokens, outputTokens };
   }
 
-  return { translateBatch, usage };
+  return { translateTitles, translateSummaries, usage };
 }
 
 /**
@@ -211,21 +254,27 @@ function applyRunBudget(
 }
 
 /**
- * Translate every article's title and summary German -> English in place.
+ * Translate every article's title and summary German -> English in place, and
+ * assign each a topic category.
  *
- * - Uses a persistent on-disk cache so each unique string is translated once, ever.
+ * - Two persistent caches (text and category), so each unique string is
+ *   translated once and each headline is classified once, ever.
+ * - Classification rides along with headline translation in the same API call,
+ *   so it adds no extra requests.
  * - Spend is bounded by a per-run character cap, per-string length skip, capped
  *   output tokens, and at most one retry per batch. A failed batch falls back to
  *   German rather than failing the build or retrying endlessly.
  * - When no API key is present, leaves text in German (marked) so local builds work.
  */
 export async function translateArticles(articles: Article[]): Promise<void> {
-  const cache = await loadCache();
+  const cache = await loadJson(CACHE_PATH);
+  const categories = await loadJson(CATEGORY_CACHE_PATH);
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
 
   const applyFromCache = (): void => {
     for (const article of articles) {
       article.titleEn = cache[article.title] ?? article.title;
+      article.category = normalizeCategory(categories[article.title]);
 
       if (!article.summary) {
         article.summaryEn = "";
@@ -250,8 +299,8 @@ export async function translateArticles(articles: Article[]): Promise<void> {
     return;
   }
 
-  // Collect uncached, sanely-sized strings (deduped). Over-long strings are
-  // skipped entirely, so they stay in German and never reach the API.
+  // A headline needs work if it is missing a translation OR a category; the two
+  // are produced together, so one call covers both.
   const titleList: string[] = [];
   const summaryList: string[] = [];
   const seenTitles = new Set<string>();
@@ -260,7 +309,12 @@ export async function translateArticles(articles: Article[]): Promise<void> {
   for (const article of articles) {
     const t = article.title;
 
-    if (t && t.length <= MAX_STRING_CHARS && !(t in cache) && !seenTitles.has(t)) {
+    if (
+      t &&
+      t.length <= MAX_STRING_CHARS &&
+      !seenTitles.has(t) &&
+      (!(t in cache) || !(t in categories))
+    ) {
       seenTitles.add(t);
       titleList.push(t);
     }
@@ -295,17 +349,18 @@ export async function translateArticles(articles: Article[]): Promise<void> {
   const client = createClient(apiKey);
 
   for (const batch of chunk(titles, BATCH_SIZE)) {
-    const out = await client.translateBatch(batch, "headlines");
+    const out = await client.translateTitles(batch);
 
     if (out) {
       batch.forEach((src, i) => {
-        cache[src] = out[i] ?? src;
+        cache[src] = out[i]?.en ?? src;
+        categories[src] = out[i]?.category ?? "Other";
       });
     }
   }
 
   for (const batch of chunk(summaries, BATCH_SIZE)) {
-    const out = await client.translateBatch(batch, "summaries");
+    const out = await client.translateSummaries(batch);
 
     if (out) {
       batch.forEach((src, i) => {
@@ -321,6 +376,7 @@ export async function translateArticles(articles: Article[]): Promise<void> {
     `  Claude usage: ${inputTokens.toLocaleString()} in / ${outputTokens.toLocaleString()} out tokens (~$${estCost.toFixed(4)}).`,
   );
 
-  await saveCache(cache);
+  await saveJson(CACHE_PATH, cache);
+  await saveJson(CATEGORY_CACHE_PATH, categories);
   applyFromCache();
 }

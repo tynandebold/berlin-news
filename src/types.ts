@@ -36,6 +36,8 @@ export interface Article {
   summaryEn?: string;
   /** True when the summary could not be translated (quota guard). */
   summaryUntranslated?: boolean;
+  /** One topic label from the fixed taxonomy, filled in by the translate step. */
+  category?: string;
 }
 
 /** DE -> EN translation cache, keyed by the exact source string. */
