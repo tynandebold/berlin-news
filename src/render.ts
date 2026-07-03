@@ -35,7 +35,7 @@ function relativeTime(ms: number | null, now: number): string {
   }
 
   if (diffMin < 60) {
-    return `${diffMin}m ago`;
+    return `${diffMin}min ago`;
   }
 
   const diffHr = Math.round(diffMin / 60);

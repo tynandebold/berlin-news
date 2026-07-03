@@ -151,16 +151,14 @@ a {
 
 .card-title a {
   text-decoration: none;
-  background-image: linear-gradient(var(--accent, var(--ink)), var(--accent, var(--ink)));
-  background-size: 0% 1.5px;
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  transition: background-size 0.25s ease;
   padding-bottom: 1px;
 }
 
 .card-title a:hover {
-  background-size: 100% 1.5px;
+  text-decoration: underline;
+  text-decoration-color: var(--accent, var(--ink));
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
 }
 
 .card-summary {
