@@ -150,15 +150,15 @@ a {
 }
 
 .card-title a {
-  text-decoration: none;
-  padding-bottom: 1px;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+  transition: text-decoration-color 0.15s ease;
 }
 
 .card-title a:hover {
-  text-decoration: underline;
   text-decoration-color: var(--accent, var(--ink));
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 2px;
 }
 
 .card-summary {
