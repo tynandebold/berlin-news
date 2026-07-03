@@ -1,0 +1,22 @@
+{
+  "name": "berlin-news",
+  "version": "1.0.0",
+  "description": "Berlin news from five German sources, aggregated and translated into English. Static site for GitHub Pages.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsx src/build.ts",
+    "dev": "tsx src/build.ts && npx --yes serve dist"
+  },
+  "dependencies": {
+    "rss-parser": "^3.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
