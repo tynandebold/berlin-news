@@ -61,7 +61,7 @@ function renderCard(article: Article, now: number): string {
   const summaryHtml = summary ? `<p class="card-summary">${summary}${deMark}</p>` : "";
   const timeHtml =
     article.publishedAt !== null
-      ? `<time class="card-time" datetime="${new Date(article.publishedAt).toISOString()}">${escapeHtml(abs)}${rel ? ` &middot; ${rel}` : ""}</time>`
+      ? `<time class="card-time" datetime="${new Date(article.publishedAt).toISOString()}">${escapeHtml(abs)}${rel ? ` &middot; <span class="card-rel">${rel}</span>` : ""}</time>`
       : "";
 
   return `      <article class="card" data-category="${category}" style="--accent:${article.sourceColor}">
@@ -135,6 +135,32 @@ const FILTER_SCRIPT = `
       });
     })();`;
 
+// Recompute "X ago" from each <time> datetime in the browser, so relative times
+// stay correct however old the static build is. Refreshes every minute.
+const TIME_SCRIPT = `
+    (function () {
+      function rel(iso) {
+        var t = new Date(iso).getTime();
+        if (isNaN(t)) return null;
+        var min = Math.round((Date.now() - t) / 60000);
+        if (min < 1) return 'just now';
+        if (min < 60) return min + 'min ago';
+        var hr = Math.round(min / 60);
+        if (hr < 24) return hr + 'h ago';
+        return Math.round(hr / 24) + 'd ago';
+      }
+      function tick() {
+        document.querySelectorAll('time.card-time[datetime]').forEach(function (el) {
+          var span = el.querySelector('.card-rel');
+          if (!span) return;
+          var r = rel(el.getAttribute('datetime'));
+          if (r) span.textContent = r;
+        });
+      }
+      tick();
+      setInterval(tick, 60000);
+    })();`;
+
 /** Build the full index.html document from the finished article list. */
 export function renderPage(articles: Article[], now: number): string {
   const sorted = [...articles].sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
@@ -174,7 +200,7 @@ ${cards}
     <p>Headlines and summaries are aggregated from public RSS feeds and machine-translated with Claude. Every story links to its original publisher. A non-commercial personal project.</p>
     <p class="footer-sources">Sources: ${SOURCES.map((s) => escapeHtml(s.name)).join(" &middot; ")}</p>
   </footer>
-  <script>${FILTER_SCRIPT}
+  <script>${FILTER_SCRIPT}${TIME_SCRIPT}
   </script>
 </body>
 </html>
