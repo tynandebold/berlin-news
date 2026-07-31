@@ -22,9 +22,13 @@ const FONT_HOSTS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 // The page that registers a worker is never served by it, so seed the page cache
 // on install; otherwise the first offline launch after installing would miss.
-// Failure is not fatal: the next navigation fills the cache anyway.
+//
+// Seeding must succeed. activate deletes the previous version's caches, so a
+// worker that took over with an empty page cache would leave nothing to serve
+// offline until the next successful navigation. Letting install reject instead
+// keeps the old worker and its caches in place, and the next navigation retries.
 self.addEventListener("install", (event) => {
-  event.waitUntil(seedPageCache().catch(() => {}));
+  event.waitUntil(seedPageCache());
   self.skipWaiting();
 });
 
@@ -54,17 +58,24 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (FONT_HOSTS.includes(url.hostname)) {
-    event.respondWith(cacheFirst(event, FONT_CACHE));
+    return event.respondWith(cacheFirst(event, FONT_CACHE));
   }
 });
 
 async function seedPageCache() {
-  const cache = await caches.open(PAGE_CACHE);
   const response = await fetch(new Request("./", { cache: "reload" }));
 
-  if (response.ok) {
-    await cache.put("./", response);
+  // Throw rather than skip the put: a silently empty page cache is the same
+  // failure as a rejected fetch, and install must not succeed on either.
+  if (!response.ok) {
+    throw new Error(`seed fetch for "./" returned ${response.status}`);
   }
+
+  // Opened only once there is something to store, so a failed install does not
+  // leave an empty cache behind.
+  const cache = await caches.open(PAGE_CACHE);
+
+  await cache.put("./", response);
 }
 
 async function dropStaleCaches() {
