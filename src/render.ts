@@ -161,6 +161,16 @@ const TIME_SCRIPT = `
       setInterval(tick, 60000);
     })();`;
 
+// Register the worker that backs offline reading (assets/sw.js). The guard also
+// covers opening dist/index.html over file://, where registration is unavailable.
+const SW_SCRIPT = `
+    (function () {
+      if (!('serviceWorker' in navigator)) return;
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    })();`;
+
 /** Build the full index.html document from the finished article list. */
 export function renderPage(articles: Article[], now: number, styleVersion = ""): string {
   const sorted = [...articles].sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
@@ -177,6 +187,13 @@ export function renderPage(articles: Article[], now: number, styleVersion = ""):
   <title>Berlin, in English</title>
   <meta name="description" content="Berlin news from five German sources, translated into English." />
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
+  <link rel="apple-touch-icon" href="./icon-180.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#f7f4ec" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Berlin" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
@@ -201,7 +218,7 @@ ${cards}
     <p>Headlines and summaries are aggregated from public RSS feeds and machine-translated with Claude. Every story links to its original publisher. A non-commercial personal project.</p>
     <p class="footer-sources">Sources: ${SOURCES.map((s) => escapeHtml(s.name)).join(" &middot; ")}</p>
   </footer>
-  <script>${FILTER_SCRIPT}${TIME_SCRIPT}
+  <script>${FILTER_SCRIPT}${TIME_SCRIPT}${SW_SCRIPT}
   </script>
 </body>
 </html>
