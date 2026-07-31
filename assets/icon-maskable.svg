@@ -1,0 +1,24 @@
+<!--
+  Maskable variant of icon.svg: identical gradient, smaller B so the letter stays
+  inside the centre 80% safe circle that Android may crop to. Unused by iOS.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffdf16" />
+      <stop offset="0.6" stop-color="#f0258c" />
+      <stop offset="1" stop-color="#8f50a5" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#paper)" />
+  <text
+    x="256"
+    y="256"
+    fill="#f7f4ec"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="250"
+    font-weight="600"
+    text-anchor="middle"
+    dominant-baseline="central"
+  >B</text>
+</svg>

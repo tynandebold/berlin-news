@@ -32,6 +32,35 @@ Translations are cached in `cache/translations.json` (persisted between runs via
 fenced in on several layers (see below), so a busy news day or a misbehaving feed
 cannot run up the bill.
 
+## Install on your phone
+
+The site ships a web app manifest and a service worker, so it can live on a phone
+home screen and open without browser chrome.
+
+On iOS there is no install prompt; you add it by hand:
+
+1. Open the deployed HTTPS URL in Safari. A LAN address will add to the home
+   screen but silently refuse to register the service worker, so offline reading
+   will not work from one.
+2. Share → **Add to Home Screen**.
+
+It then launches full screen under its own icon, labelled *Berlin*. Android and
+desktop Chrome offer a normal install prompt from the same manifest.
+
+`assets/sw.js` is what keeps it readable with no signal:
+
+- The page is **network-first**: the latest edition when there is a connection,
+  the last one you loaded when there is not.
+- Styles, icons, and fonts are cached, so the offline page still looks right.
+- Cache names carry a hash of the shell (`styles.css` + `manifest.json` +
+  `sw.js`), so a build that changes any of them ships a new worker that retires
+  the previous caches. Google Fonts live in an unversioned cache and survive
+  rebuilds rather than being re-fetched every few hours.
+
+If the worker ever needs to be killed rather than replaced, ship one whose
+`activate` deletes every `berlin-*` cache and calls `registration.unregister()`.
+Installed clients pick it up on next launch.
+
 ## Cost & spend safety
 
 Translation is the only thing that costs money, and it is fenced in on five layers:
@@ -85,6 +114,24 @@ untranslated summaries are marked with a small `DE` badge.
 - **Items kept per source:** `MAX_ITEMS_PER_SOURCE` in `src/sources.ts` (default 12)
 - **Refresh schedule:** the `cron` line in `.github/workflows/build.yml`
 - **Design:** `assets/styles.css`
+- **Offline behaviour:** `assets/sw.js`
+- **App name and icons on a home screen:** `assets/manifest.json`
+- **Icon artwork:** `assets/icon.svg`, plus `assets/icon-maskable.svg` for the
+  Android safe-zone variant
+
+The icon PNGs are pre-rendered and committed, because the CI runner has no image
+tooling. After editing either SVG, re-render them on macOS (both reference
+Georgia, so a Linux box would substitute a different serif):
+
+```bash
+cd assets
+for s in 180 192 512; do rsvg-convert -w $s -h $s icon.svg -o icon-$s.png; done
+rsvg-convert -w 512 -h 512 icon-maskable.svg -o icon-maskable-512.png
+rsvg-convert -w 96 -h 96 icon.svg -o favicon.ico
+```
+
+`favicon.ico` holds PNG bytes rather than real ICO ones, which every current
+browser accepts.
 
 ## Project layout
 
@@ -98,6 +145,12 @@ src/
   render.ts       HTML generation
   strip.ts        clean/truncate RSS text
   types.ts        shared types
-assets/styles.css design (editorial, Works in Progress inspired)
+assets/
+  styles.css      design (editorial, Works in Progress inspired)
+  manifest.json   web app manifest: name, icons, standalone display
+  sw.js           service worker; its VERSION is injected at build time
+  icon.svg        icon artwork (icon-maskable.svg is the Android variant)
+  icon-*.png      home screen and manifest icons, rendered from the SVGs
+  favicon.ico     96px favicon, also rendered from icon.svg
 cache/            translation cache (persisted across CI runs)
 ```
